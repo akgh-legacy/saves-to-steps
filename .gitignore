@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.DS_Store
+reels/config.json
+reels/library.json
+reels/state.json
+reels/media/
+reels/digests/
+reels/results/
+reels/.library.lock
+reels/.quiet_state.json
+agent-work/

@@ -1,0 +1,18 @@
+{
+  "ntfy_server": "https://ntfy.sh",
+  "ntfy_topic": "",
+  "sheet_url": "",
+  "sheet_secret": "",
+  "sheet_link": "",
+  "research_folder_id": "",
+  "backlog_per_run": 50,
+  "tasks_per_day": 5,
+  "tiktok_user": "",
+  "instagram_user": "",
+  "youtube_lists": [
+    "WL"
+  ],
+  "whisper_model": "mlx-community/whisper-base-mlx",
+  "whisper_model_cpu": "base",
+  "about_me": ""
+}
