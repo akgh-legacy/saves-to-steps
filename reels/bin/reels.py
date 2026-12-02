@@ -15,7 +15,9 @@ transcribing, frame grabbing and bookkeeping.
   reels.py digest               write this week's digest (file + sheet tab)
   reels.py notify [--error MSG] push the digest headline (or a problem) to ntfy
   reels.py status               counts, for a quick look
-  reels.py script               print the Apps Script with this install's secret filled in
+  reels.py script [--copy]      print the Apps Script with this install's secret filled in
+                                (--copy puts it on the clipboard instead: pbcopy / clip / xclip)
+  reels.py collections          which saved lists and collections to read, and the summary mode of each
 
 Run with the project venv: .venv/bin/python reels/bin/reels.py ... (on Windows use .venv/Scripts/python)
 """
@@ -66,6 +68,25 @@ DEFAULT_CONFIG = {
     'youtube_lists': ['WL'],  # never 'LL' (Liked videos): the user only wants saved items
     'unsave_after_processing': True,  # remove items from the platform's saved list once summarized and in the sheet
     'unsave_per_platform': 40,  # per run, to stay well clear of platform rate limits  # WL = Watch later; add 'LL' for Liked videos, or playlist ids
+    # Which platforms to collect from at all.
+    'platforms': ['tiktok', 'instagram', 'facebook', 'youtube'],
+    # Named saved collections, each with an optional summary mode. Example:
+    #   [{"platform": "instagram", "name": "Food", "mode": "recipe"},
+    #    {"platform": "instagram", "name": "Marketing", "mode": "content_breakdown"},
+    #    {"platform": "facebook", "name": "Business tips", "mode": "todos"}]
+    # "url" is optional: the collection's page, if finding it by name doesn't work.
+    'collections': [],
+    # false: read the whole saved list (as before) and use the modes above for listed collections.
+    # true: read ONLY the listed collections; everything else is ignored.
+    'only_listed_collections': False,
+    'default_mode': 'todos',  # mode for anything not in a listed collection
+}
+
+# How to summarize. 'todos' is the original summary (key points, to-dos, content ideas).
+MODES = {
+    'todos': 'Key points, to-dos and content ideas (the standard summary).',
+    'content_breakdown': 'Break down the hook, format, editing style and why it works, as reference for the user\'s own content.',
+    'recipe': 'Write out the full recipe: every ingredient with amounts, then the method step by step.',
 }
 
 STATUSES = {'new': 'New', 'useful': 'To use', 'done': 'Done', 'skip': 'Not useful'}
@@ -82,7 +103,7 @@ def now():
 
 def load_json(path, default):
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding='utf-8'))
     except FileNotFoundError:
         return default
 
@@ -90,7 +111,7 @@ def load_json(path, default):
 def save_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix('.tmp')
-    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False))
+    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding='utf-8')
     tmp.replace(path)
 
 
@@ -114,6 +135,50 @@ def out(obj):
 
 def media_dir(item_id):
     return MEDIA / re.sub(r'[^\w.-]', '_', item_id)
+
+
+# -------------------------------------------------------------- collections
+
+def norm_name(s):
+    return re.sub(r'\s+', ' ', str(s or '')).strip().lower()
+
+
+def collection_entries(cfg):
+    entries = []
+    for e in cfg.get('collections') or []:
+        if isinstance(e, str):
+            e = {'name': e}
+        if isinstance(e, dict) and (e.get('name') or e.get('url')):
+            entries.append(e)
+    return entries
+
+
+def collection_entry(item, cfg):
+    """The configured collection this item belongs to (matched by platform and collection name), or None."""
+    name = norm_name(item.get('list'))
+    if not name:
+        return None
+    for e in collection_entries(cfg):
+        if e.get('platform') and e['platform'] != item.get('platform'):
+            continue
+        if norm_name(e.get('name')) == name:
+            return e
+    return None
+
+
+def item_mode(item, cfg):
+    e = collection_entry(item, cfg)
+    mode = (e or {}).get('mode') or cfg.get('default_mode') or 'todos'
+    return mode if mode in MODES else 'todos'
+
+
+def wanted(item, cfg):
+    """False for items the user chose to ignore (platform turned off, or not in a listed collection)."""
+    if item.get('platform') in ('tiktok', 'instagram', 'facebook', 'youtube') and item['platform'] not in (cfg.get('platforms') or []):
+        return False
+    if cfg.get('only_listed_collections'):
+        return collection_entry(item, cfg) is not None
+    return True
 
 
 # ---------------------------------------------------------------------- add
@@ -151,7 +216,10 @@ def cmd_add(args):
     raw = json.load(sys.stdin)
     if isinstance(raw, str):
         raw = json.loads(raw)
-    rows = [expand(r, args.platform, args.list or '') for r in raw]
+    collection = (getattr(args, 'collection', None) or '').strip()
+    rows = [expand(r, args.platform, collection or args.list or '') for r in raw]
+    if collection:  # read from a collection's own page: that page is the truth, whatever the card says
+        rows = [{**r, 'list': collection} for r in rows]
     lib = library()
     items = lib['items']
     new = known = 0
@@ -167,12 +235,16 @@ def cmd_add(args):
         cur = items.get(key)
         if cur:
             known += 1
-            cur['lastSeen'] = stamp
+            if not collection:  # lastSeen tracks the top of the whole saved list (see `known --recent`)
+                cur['lastSeen'] = stamp
             # Still in the saved list, so an earlier unsave didn't stick: let the unsave step try again.
             if cur.get('unsavedAt') and not cur.get('notSaved'):
                 cur.pop('unsavedAt', None)
                 cur.setdefault('unsaveFailures', []).append({'at': stamp, 'reason': 'still in saved list after unsave'})
-            cur['rank'] = r.get('rank', cur.get('rank', 0))
+            if collection:
+                cur['list'] = collection
+            else:
+                cur['rank'] = r.get('rank', cur.get('rank', 0))  # rank = place in the whole saved list
             for f in ('author', 'caption'):
                 if r.get(f) and len(r[f]) > len(cur.get(f) or ''):
                     cur[f] = r[f]
@@ -193,7 +265,11 @@ def cmd_add(args):
 
 def cmd_known(args):
     items = [i for i in library()['items'].values() if i['platform'] == args.platform and not i.get('unsavedAt') and not i.get('notSaved')]
-    if args.recent:
+    if getattr(args, 'collection', None):
+        items = [i for i in items if norm_name(i.get('list')) == norm_name(args.collection)]
+        items.sort(key=lambda i: i.get('firstSeen', ''), reverse=True)
+        items = items[:args.recent] if args.recent else items
+    elif args.recent:
         # The top of the saved list as last seen: enough for the collector to know where new saves end.
         items.sort(key=lambda i: (i.get('lastSeen', ''), -i.get('rank', 0)), reverse=True)
         items = items[:args.recent]
@@ -202,8 +278,9 @@ def cmd_known(args):
 
 # ------------------------------------------------------------------ pending
 
-def pending_items(limit_backlog):
-    items = [i for i in library()['items'].values() if not i.get('summary') and not i.get('notSaved') and len(i.get('failures') or []) < 3]
+def pending_items(limit_backlog, cfg=None):
+    cfg = cfg or config()
+    items = [i for i in library()['items'].values() if not i.get('summary') and not i.get('notSaved') and len(i.get('failures') or []) < 3 and wanted(i, cfg)]
     fresh = [i for i in items if not i.get('backlog')]
     backlog = [i for i in items if i.get('backlog')]
     fresh.sort(key=lambda i: (i['firstSeen'], i['platform'], i.get('rank', 0)))
@@ -238,14 +315,26 @@ def find_duplicate(item, lib):
 
 def cmd_pending(args):
     cfg = config()
-    fresh, backlog = pending_items(args.limit if args.limit is not None else cfg['backlog_per_run'])
-    total = sum(1 for i in library()['items'].values() if not i.get('summary'))
-    out({
+    fresh, backlog = pending_items(args.limit if args.limit is not None else cfg['backlog_per_run'], cfg)
+    unsummarized = [i for i in library()['items'].values() if not i.get('summary')]
+    total = sum(1 for i in unsummarized if wanted(i, cfg))
+
+    def row(i):
+        r = {'id': i['id'], 'url': i['url'], 'type': i['type']}
+        mode = item_mode(i, cfg)
+        if mode != 'todos':  # only shown when it differs from the standard summary
+            r['mode'] = mode
+        return r
+    res = {
         'categories_in_use': categories(),
-        'new_this_week': [{'id': i['id'], 'url': i['url'], 'type': i['type']} for i in fresh],
-        'backlog_batch': [{'id': i['id'], 'url': i['url'], 'type': i['type']} for i in backlog],
+        'new_this_week': [row(i) for i in fresh],
+        'backlog_batch': [row(i) for i in backlog],
         'unsummarized_total': total,
-    })
+    }
+    ignored = len(unsummarized) - total
+    if ignored:
+        res['ignored_by_settings'] = ignored  # not in a chosen platform or collection; left alone
+    out(res)
 
 
 def cmd_mark_collect(args):
@@ -259,7 +348,8 @@ def cmd_mark_collect(args):
 
 def run(cmd, timeout=900):
     env = {**os.environ, 'PATH': os.pathsep.join([str(VENV_BIN), str(FFMPEG_DIR), os.environ.get('PATH', '')])}
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+    # utf-8 explicitly: Windows would otherwise decode yt-dlp's output as cp1252 and fail on emoji.
+    return subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, env=env)
 
 
 def ytdlp_info(url):
@@ -468,6 +558,9 @@ def cmd_prepare(args):
         'images_to_view': images,
         'image_kind': 'carousel slides in order' if kind == 'slides' else 'still frames from the video in order',
     })
+    mode = item_mode(item, cfg)
+    if mode != 'todos':
+        result.update({'mode': mode, 'collection': item.get('list', ''), 'mode_how': MODES[mode]})
     out(result)
 
 
@@ -497,8 +590,13 @@ def cmd_save_summary(args):
         tasks.append({k: str(t.get(k, '')).strip() for k in ('type', 'title', 'brief', 'done')})
     if s['usefulness'] not in ('high', 'medium') or bucket != 'act':
         tasks = []  # rule: only high/medium reels get agent tasks
+    mode = s.get('mode') or 'todos'
+    if mode not in MODES:
+        sys.exit('mode must be one of: ' + ', '.join(MODES))
     item['summary'] = {f: s[f] for f in SUMMARY_FIELDS} | {'agent_tasks': tasks, 'createdAt': now(), 'model': s.get('model', 'claude'),
                                                          'bucket': bucket, 'share_note': str(s.get('share_note') or '').strip()}
+    if mode != 'todos':
+        item['summary']['mode'] = mode
     item['tags'] = sorted({*(item.get('tags') or []), *(t.strip().lower().lstrip('#') for t in s['suggested_tags'] if t.strip())})
     save_json(LIB, lib)
     shutil.rmtree(media_dir(args.id), ignore_errors=True)
@@ -723,7 +821,7 @@ def cmd_digest(args):
 
     DIGESTS.mkdir(parents=True, exist_ok=True)
     path = DIGESTS / f'{today}.md'
-    path.write_text(md)
+    path.write_text(md, encoding='utf-8')
     headline = f"{len(items)} summarized this week" + (f", {len(top)} worth acting on" if top else '') + (f", {len(to_share)} to share" if to_share else '') + (f", {len(readings)} readings" if readings else '')
     picks = ', '.join((i.get('author') or i['platform']) + ' – ' + i['summary']['category'] for i in top[:3])
     st = load_json(REELS / 'state.json', {})
@@ -777,10 +875,59 @@ def cmd_status(args):
          'last': load_json(REELS / 'state.json', {})})
 
 
+def copy_to_clipboard(text):
+    """True if the text is now on the clipboard. Mac: pbcopy, Windows: clip, Linux: wl-copy / xclip / xsel."""
+    if sys.platform == 'darwin':
+        cmds = [(['pbcopy'], text.encode('utf-8'))]
+    elif IS_WINDOWS:
+        cmds = [(['clip'], text.encode('utf-16'))]  # clip reads UTF-16 (with BOM) correctly; plain bytes get mangled
+    else:
+        cmds = [(['wl-copy'], text.encode()), (['xclip', '-selection', 'clipboard'], text.encode()),
+                (['xsel', '--clipboard', '--input'], text.encode())]
+    for cmd, data in cmds:
+        if not shutil.which(cmd[0]):
+            continue
+        try:
+            if subprocess.run(cmd, input=data, capture_output=True, timeout=30).returncode == 0:
+                return True
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return False
+
+
 def cmd_script(args):
     cfg = config()
-    src = (ROOT / 'sheets' / 'apps-script.gs').read_text()
-    print(src.replace("'__SECRET__'", f"'{cfg['sheet_secret']}'"))
+    src = (ROOT / 'sheets' / 'apps-script.gs').read_text(encoding='utf-8')
+    code = src.replace("'__SECRET__'", f"'{cfg['sheet_secret']}'")
+    if not args.copy:
+        print(code)
+        return
+    if copy_to_clipboard(code):
+        out({'copied': True, 'note': 'The Apps Script is on the clipboard. Paste it into Extensions -> Apps Script.'})
+        return
+    # No clipboard tool: write a file the user can open and copy from. It holds the secret, so delete it afterwards.
+    path = REELS / 'apps-script-to-paste.txt'
+    path.write_text(code, encoding='utf-8')
+    out({'copied': False, 'file': str(path),
+         'note': 'No clipboard tool found. Open this file, copy everything, paste it into Apps Script, then delete the file.'})
+
+
+def cmd_collections(args):
+    """The reading plan: which saved pages to open on each platform, and how each collection is summarized."""
+    cfg = config()
+    entries = collection_entries(cfg)
+    only = bool(cfg.get('only_listed_collections'))
+    plan = {}
+    for p in cfg.get('platforms') or []:
+        mine = [e for e in entries if not e.get('platform') or e.get('platform') == p]
+        cols = [{'name': e.get('name', ''), 'url': e.get('url', ''),
+                 'mode': e.get('mode') if e.get('mode') in MODES else cfg.get('default_mode', 'todos')} for e in mine]
+        if only and not cols:
+            continue  # nothing chosen on this platform: skip it
+        plan[p] = {'whole_saved_list': not only, 'collections': cols}
+    out({'only_listed_collections': only, 'default_mode': cfg.get('default_mode', 'todos'),
+         'platforms': plan, 'modes': MODES,
+         'skipped_platforms': [p for p in ('tiktok', 'instagram', 'facebook', 'youtube') if p not in plan]})
 
 
 def win_volume():
@@ -848,11 +995,16 @@ def library_lock():
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    if IS_WINDOWS:
+        # Windows consoles and pipes default to cp1252: captions with emoji would crash or turn to mojibake.
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            with contextlib.suppress(AttributeError, ValueError):
+                stream.reconfigure(encoding='utf-8')
+    ap =argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
     p = sub.add_parser('set-bucket'); p.add_argument('id'); p.add_argument('bucket'); p.add_argument('--note'); p.set_defaults(fn=cmd_set_bucket)
-    p = sub.add_parser('add'); p.add_argument('--platform'); p.add_argument('--list'); p.add_argument('--backlog', action='store_true', help='mark new rows as old backlog (older saves found deeper in a list)'); p.set_defaults(fn=cmd_add)
-    p = sub.add_parser('known'); p.add_argument('platform'); p.add_argument('--recent', type=int); p.set_defaults(fn=cmd_known)
+    p = sub.add_parser('add'); p.add_argument('--platform'); p.add_argument('--list'); p.add_argument('--collection', help="rows were read on this collection's own page: file them (new and known) under it"); p.add_argument('--backlog', action='store_true', help='mark new rows as old backlog (older saves found deeper in a list)'); p.set_defaults(fn=cmd_add)
+    p = sub.add_parser('known'); p.add_argument('platform'); p.add_argument('--recent', type=int); p.add_argument('--collection', help='only ids already filed under this collection'); p.set_defaults(fn=cmd_known)
     p = sub.add_parser('pending'); p.add_argument('--limit', type=int); p.set_defaults(fn=cmd_pending)
     sub.add_parser('mark-collect').set_defaults(fn=cmd_mark_collect)
     p = sub.add_parser('prepare'); p.add_argument('id'); p.add_argument('--images', nargs='+'); p.add_argument('--images-json', action='store_true', help='read a JSON list of image URLs from stdin'); p.add_argument('--caption'); p.add_argument('--author'); p.add_argument('--video-url', help='direct video file URL read in the browser, when yt-dlp is blocked'); p.set_defaults(fn=cmd_prepare)
@@ -868,7 +1020,8 @@ def main():
     p = sub.add_parser('digest'); p.add_argument('--no-sheet', action='store_true'); p.set_defaults(fn=cmd_digest)
     p = sub.add_parser('notify'); p.add_argument('--error'); p.add_argument('--message'); p.add_argument('--title'); p.set_defaults(fn=cmd_notify)
     sub.add_parser('status').set_defaults(fn=cmd_status)
-    sub.add_parser('script').set_defaults(fn=cmd_script)
+    p = sub.add_parser('script'); p.add_argument('--copy', action='store_true', help='put it on the clipboard (any OS) instead of printing it'); p.set_defaults(fn=cmd_script)
+    sub.add_parser('collections').set_defaults(fn=cmd_collections)
     p = sub.add_parser('quiet', help='mute the computer during browser steps (on), restore it after (off)'); p.add_argument('state', choices=['on', 'off']); p.set_defaults(fn=cmd_quiet)
     args = ap.parse_args()
     if args.fn in (cmd_prepare, cmd_quiet):

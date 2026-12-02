@@ -13,6 +13,8 @@ All commands run from the project root with the project's Python:
 .venv/bin/python reels/bin/reels.py <command>
 ```
 
+On Windows the project Python is `.venv\Scripts\python.exe` (in Git Bash: `.venv/Scripts/python`): use it wherever these steps say `.venv/bin/python`.
+
 Settings live in `reels/config.json` (`tiktok_user`, `instagram_user`, `youtube_lists`).
 
 ## Silence (the user must never hear reels)
@@ -20,6 +22,15 @@ Settings live in `reels/config.json` (`tiktok_user`, `instagram_user`, `youtube_
 Reel pages in the built-in browser autoplay with sound.
 - Before the first browser step, run `.venv/bin/python reels/bin/reels.py quiet on` (mutes the computer, remembers the old setting). When the browser steps end, **always** run `reels.py quiet off`, even if a step failed or you stop early. If this skill runs inside reels-weekly or reels-catchup, those already did `quiet on` and will do `quiet off`; skip both here.
 - After **every** `navigate` to a platform page, your first `javascript_tool` call must run `reels/collectors/mute.js` (or `unsave.js`, `collect.js` or `images.js`, which include it), so videos stay muted and paused.
+
+## What to read
+
+Run `reels.py collections` first. It prints the plan for each platform:
+- `whole_saved_list: true`: read the whole saved list (the table below), as always.
+- `collections`: named collections to read on their own pages too (see "Collections" below). Reading them files each item under its collection, so it gets that collection's summary mode.
+- `skipped_platforms`: don't open these at all.
+
+With the default settings (`collections` empty), every platform reads its whole saved list and there are no collections: nothing changes.
 
 ## Where each list lives
 
@@ -31,6 +42,8 @@ Reel pages in the built-in browser autoplay with sound.
 | youtube | `https://www.youtube.com/playlist?list=<id>` for each id in `youtube_lists` (`WL` = Watch later, `LL` = Liked videos) | Nothing |
 
 ## For each platform
+
+Only for platforms in the plan with `whole_saved_list: true`. (For `collections`, see the next section.)
 
 1. Open the page in a built-in browser tab (`preview_start` with the URL the first time, `navigate` after), and **bring that tab to the front** with `tabs_select`. Background tabs don't load their lists: TikTok shows "Posts 0". Wait about 4 seconds for it to load.
 2. Get the ids already at the top of the list last time:
@@ -55,6 +68,20 @@ Reel pages in the built-in browser autoplay with sound.
 5. Record each platform's `new` count from the output.
 
 Collector rows for Facebook `share-…` links need their full URL. If `__reelsCompact` rows start with `share-`, use `__reelsPage()` for those rows instead and pipe the full objects. `add` accepts both forms.
+
+## Collections
+
+For each collection in the plan (after the whole list, if `whole_saved_list` is true):
+1. If it has a `url`, open that. Otherwise open the platform's collections page, run `reels/collectors/mute.js`, then run the contents of `reels/collectors/collections.js` followed by `__reelsFindCollection('<name>')`:
+   - Instagram: `https://www.instagram.com/<instagram_user>/saved/`
+   - Facebook: `https://www.facebook.com/saved/`
+   - TikTok: the Favourites tab as above, then its **Collections** sub-tab (click the tab whose text is "Collections").
+   - YouTube: give the playlist's `url` in the settings, or put its id in `youtube_lists`.
+   If it returns `null`, run `__reelsCollections()` to see the names on the page. Report the mismatch ("Collection 'Food' not found on Instagram; found: Recipes, Travel") and skip that collection. Never create or rename collections.
+2. `navigate` to the collection's url, bring the tab to the front, and wait about 4 seconds.
+3. Same as steps 2–4 above, with two changes:
+   - Get the known ids with `reels.py known <platform> --collection "<name>"`.
+   - Pipe the rows with `reels.py add --platform <platform> --collection "<name>"` instead of `--list`. Use the collection's `name` exactly as written in the settings, so the summary mode matches.
 
 ## Finish
 

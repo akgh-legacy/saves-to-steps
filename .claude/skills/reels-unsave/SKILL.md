@@ -12,6 +12,9 @@ The user asked for this. Once an item is summarized and its row is in the Google
 - Click only that item's own save / favourite / Watch later control. Never like, follow, comment, delete or change anything else.
 - Never touch Liked videos.
 - If `unsave_after_processing` is `false` in `reels/config.json`, skip this whole skill.
+- Unsaving also takes the item out of the user's named collections. If the user sorts saves into collections they want to keep (`collections` is set in `reels/config.json`) and `unsave_after_processing` isn't explicitly `true` there, ask before the first unsave; in an unattended run, skip this skill and say why in the report.
+
+On Windows the project Python is `.venv\Scripts\python.exe` (in Git Bash: `.venv/Scripts/python`): use it wherever these steps say `.venv/bin/python`.
 
 ## Silence (the user must never hear reels)
 

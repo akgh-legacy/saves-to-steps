@@ -14,5 +14,14 @@
   ],
   "whisper_model": "mlx-community/whisper-base-mlx",
   "whisper_model_cpu": "base",
-  "about_me": ""
+  "about_me": "",
+  "platforms": [
+    "tiktok",
+    "instagram",
+    "facebook",
+    "youtube"
+  ],
+  "only_listed_collections": false,
+  "collections": [],
+  "default_mode": "todos"
 }

@@ -11,6 +11,8 @@ The helper does the mechanical work. You do the looking and the thinking. Run ev
 .venv/bin/python reels/bin/reels.py <command>
 ```
 
+On Windows the project Python is `.venv\Scripts\python.exe` (in Git Bash: `.venv/Scripts/python`): use it wherever these steps say `.venv/bin/python`.
+
 ## Silence (the user must never hear reels)
 
 Reel pages in the built-in browser autoplay with sound.
@@ -22,6 +24,7 @@ Reel pages in the built-in browser autoplay with sound.
 Run `reels.py pending`. It prints `categories_in_use` (the topics used so far, with counts) and two groups of items:
 - `new_this_week`: always process all of these.
 - `backlog_batch`: older saves, `backlog_per_run` of them (50 by default). If the user asked for a different number, run `reels.py pending --limit N` instead.
+- An item with a `mode` is in one of the user's collections and gets that kind of summary (step 4). `ignored_by_settings` counts saves left out by the user's platform or collection choices: don't process those.
 
 If there are **more than 8 items** in total, split them into batches of 8. Give each batch to a subagent (Agent tool, general-purpose), running up to 3 at a time. Each subagent gets:
 - the item ids,
@@ -87,6 +90,16 @@ This takes 5–30 seconds per item. Run items one at a time, because Whisper use
 | `bucket` | Why the user saved it. One of these:<br>`act`: a tool, tip or idea to act on (business, AI, marketing).<br>`share`: something heartfelt, useful or interesting to forward to someone they care about.<br>`funny`: a joke or meme worth sending on.<br>`for_me`: personal interest such as horoscopes, tarot, travel, food, mindset or fitness.<br>`skip`: ads or nothing of value. |
 | `share_note` | Only for `share` and `funny`: in under 12 words, who might enjoy it, e.g. "a friend who loves street food". Otherwise `""`. |
 | `agent_tasks` | **Only when `usefulness` is high or medium**, otherwise `[]`. Up to 2 tasks an AI agent could finish for the user from this reel. Each is `{"type", "title", "brief", "done"}`: `type` is `research`, `draft`, `build` or `plan`; `title` is the task in under 15 words; `brief` is 1–3 sentences of what to do and what to look at; `done` says what the finished result is. See `reels/AGENT-TASK-RULES.md`. |
+
+**Summary mode.** If `prepare` printed a `mode` (it only does for items in a collection the user set up in `reels/config.json`), write the summary for that mode. Use the same fields, so the sheet shows it, and add `"mode": "<mode>"` to the JSON:
+- `content_breakdown`: reference for the user's own content.
+  - `key_points`: start each with its label: `Hook: …` (the first 1–3 seconds: exact words or on-screen text, and the visual), `Format: …` (talking head, voiceover with B-roll, list, tutorial, skit…), `Editing: …` (cuts and pace, captions style, music, transitions, length), `Structure: …` (beats in order), `Why it works: …`, and `CTA: …` if there is one. Up to 8 points.
+  - `content_ideas`: 1–3 ways to use this format for the user's own topic. `action_items`: `[]` unless there's a concrete to-do.
+- `recipe`: the full recipe.
+  - `tldr`: the dish, plus servings and total time if given.
+  - `key_points`: `Ingredients:` then one entry per ingredient with its amount (as many as needed), then `Method:` and one entry per step, numbered (`1. …`). Take amounts from the frames and caption as well as the speech. Where an amount isn't given, write "(amount not shown)", never a guess.
+  - `action_items`: `[]`. `content_ideas`: `[]`. `bucket`: `for_me`. `category`: `Recipe`. `usefulness`: `low` (it means business value), unless the user's `about_me` says food is their business.
+- `todos`, or no `mode`: the standard summary below.
 
 How to write it:
 - The transcript comes from automatic speech recognition, so names are often misheard (for example "Clod" is Claude). Correct them using the frames and caption.

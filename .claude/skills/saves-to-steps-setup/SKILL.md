@@ -36,7 +36,23 @@ Ask in one short message:
 - their TikTok username and Instagram username (without the @), or "skip" for platforms they don't use;
 - in one sentence, what they do (for example "I run a café and post on Instagram"). This goes in `about_me` so the summaries suggest next steps that fit their business.
 
-Save the answers in `reels/config.json`.
+- optional: do they sort saves into collections (for example Food, Marketing, Client work)? If yes, which ones should it read, and what should it do with each:
+  - `todos`: next steps (the standard summary);
+  - `content_breakdown`: hook, format and editing style, as reference for their own content;
+  - `recipe`: the full recipe and ingredients.
+  Also ask: should it read only those collections and ignore everything else?
+
+Save the answers in `reels/config.json`. For collections, use the exact collection names as they appear on the platform:
+```json
+"only_listed_collections": true,
+"platforms": ["instagram", "facebook"],
+"collections": [
+  {"platform": "instagram", "name": "Marketing", "mode": "content_breakdown"},
+  {"platform": "instagram", "name": "Food", "mode": "recipe"},
+  {"platform": "facebook", "name": "Business tips", "mode": "todos"}
+]
+```
+`platforms` lists the platforms to read at all. With collections, set `"unsave_after_processing": false` unless they want processed reels taken out of their collections.
 
 ## 4. Sign in to the saved lists
 

@@ -103,7 +103,11 @@
   // Only read the saved list itself. Pages also hold hidden panels (TikTok's notification
   // inbox, recommendations) whose links are not saves.
   function listRoot() {
-    if (platform === 'tiktok') return document.querySelector('[data-e2e="favorites-item-list"]');
+    if (platform === 'tiktok') {
+      return document.querySelector('[data-e2e="favorites-item-list"]')
+        // A collection's own page (/@user/collection/Name-id) uses a different grid.
+        || (location.pathname.includes('/collection/') ? (document.querySelector('[data-e2e*="collection"][data-e2e*="list"]') || document.querySelector('main')) : null);
+    }
     if (platform === 'youtube') return document.querySelector('ytd-playlist-video-list-renderer');
     if (platform === 'facebook') return document.querySelector('[role="main"]') || document;
     return document.querySelector('main') || document;

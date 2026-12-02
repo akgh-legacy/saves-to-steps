@@ -12,6 +12,8 @@ Run from the project root:
 .venv/bin/python reels/bin/reels.py digest   # this week's digest -> reels/digests/<date>.md and the sheet's Weekly digest tab
 ```
 
+On Windows the project Python is `.venv\Scripts\python.exe` (in Git Bash: `.venv/Scripts/python`): use it wherever these steps say `.venv/bin/python`.
+
 - `sync` only sends items whose sheet row would change, so it's cheap to run often.
 - `digest` covers items summarized in the last 7 days. Its `headline` and `picks` go into the phone notification.
 - If `sheet_url` in `reels/config.json` is empty, `sync` fails with "No Google Sheet connected yet". In that case:
@@ -23,9 +25,9 @@ Run from the project root:
 1. Create the spreadsheet with the Google Drive connector: `create_file` with title "Saved Reels" and content mime type `application/vnd.google-apps.spreadsheet`. Give the user its link.
 2. Put this install's script on the clipboard:
    ```bash
-   .venv/bin/python reels/bin/reels.py script | pbcopy
+   .venv/bin/python reels/bin/reels.py script --copy
    ```
-   The script contains the secret from `reels/config.json`. Don't print it into the chat.
+   This works on Mac (pbcopy), Windows (clip) and Linux. If it answers `"copied": false`, it wrote the script to the `file` it names instead: tell the user to open that file, copy everything, and delete the file after pasting. The script contains the secret from `reels/config.json`. Don't print it into the chat.
 3. The user does these steps themselves:
    - In the sheet, open **Extensions → Apps Script**, select all, paste, and Save.
    - **Deploy → New deployment**, type **Web app**, *Execute as* **Me**, *Who has access* **Anyone**, then **Deploy**.
@@ -33,4 +35,4 @@ Run from the project root:
    - Copy the **Web app URL** and paste it back to you.
 4. Save that URL as `sheet_url` in `reels/config.json`, keeping the other keys. Then run `sync`; the first sync creates the tabs. Then run `digest`.
 
-**If the script changes later:** run the `script | pbcopy` step again. The user pastes over the old code, then uses **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**, so the URL stays the same.
+**If the script changes later:** run the `script --copy` step again. The user pastes over the old code, then uses **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**, so the URL stays the same.

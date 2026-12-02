@@ -12,12 +12,12 @@ Usually runs unattended on Sunday evening. Nobody may be watching, so:
 
 If something needs the user, say so in the notification and keep going with the rest.
 
-Work from the project root (the folder that holds `reels/` and `.claude/`). The helper is `.venv/bin/python reels/bin/reels.py`.
+Work from the project root (the folder that holds `reels/` and `.claude/`). The helper is `.venv/bin/python reels/bin/reels.py`. On Windows the project Python is `.venv\Scripts\python.exe` (in Git Bash: `.venv/Scripts/python`): use it wherever these steps say `.venv/bin/python`.
 
 ## Steps
 
 0. **Silence:** run `reels.py quiet on` (mutes the computer so reels don't play out loud; the page-level mute in `reels/collectors/mute.js` also applies after every navigate).
-1. **Collect:** follow `.claude/skills/reels-collect/SKILL.md` for all four platforms. Keep a list of any platform that was signed out.
+1. **Collect:** follow `.claude/skills/reels-collect/SKILL.md` for every platform in its plan (`reels.py collections`; by default all four). Keep a list of any platform that was signed out.
 2. **Process:** follow `.claude/skills/reels-process/SKILL.md`. That covers every new save, plus the backlog batch (`backlog_per_run` in `reels/config.json`, 50 by default), using subagents in batches of 8.
 3. **Sync:** follow `.claude/skills/reels-sync/SKILL.md`: run `sync`, then `digest`. In this unattended run, skip the sheet setup if it isn't connected.
 4. **Unsave:** follow `.claude/skills/reels-unsave/SKILL.md`. Run it only after `sync` succeeded: the unsave queue only lists items already in the sheet. Skip it if the sheet isn't connected.

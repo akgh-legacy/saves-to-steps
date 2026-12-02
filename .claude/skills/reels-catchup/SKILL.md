@@ -7,7 +7,7 @@ description: Daily backlog catch-up for saved reels. Summarizes 30 older saves, 
 
 This is a quiet daily run that clears the old backlog faster than the Sunday run alone. The Sunday run (reels-weekly) still collects new saves and sends the digest. This one doesn't.
 
-Work from the project root (the folder that holds `reels/` and `.claude/`). The helper is `.venv/bin/python reels/bin/reels.py`.
+Work from the project root (the folder that holds `reels/` and `.claude/`). The helper is `.venv/bin/python reels/bin/reels.py`. On Windows the project Python is `.venv\Scripts\python.exe` (in Git Bash: `.venv/Scripts/python`): use it wherever these steps say `.venv/bin/python`.
 
 **Unattended rules:**
 - Never sign in, type passwords or accept dialogs.

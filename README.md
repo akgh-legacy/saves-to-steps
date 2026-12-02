@@ -11,6 +11,19 @@ By Keystone Atlas. Turns the reels you save into a weekly list of next steps in 
 
 Claude installs the free tools, helps you sign in to your saved lists and connect a Google Sheet, runs a test on 5 reels, and schedules the weekly Sunday run. It takes about an hour, once.
 
+## Collections
+
+If you sort your saves into collections, you can choose which ones it reads, and what it does with each one:
+- **todos**: next steps (the standard summary);
+- **content_breakdown**: the hook, format and editing style, as reference for your own content;
+- **recipe**: the full recipe and ingredients.
+
+Tell Claude, for example: "only read my Marketing and Food collections on Instagram; break down Marketing, and write out the recipes for Food." It saves that in `reels/config.json`.
+
+## Updating
+
+Download the latest version, then copy `.claude/`, `reels/bin/`, `reels/collectors/` and `sheets/` over your folder. Your `reels/config.json`, library and sheet are kept.
+
 ## What's inside
 
 | Folder | What it is |
